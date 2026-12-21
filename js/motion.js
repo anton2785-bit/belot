@@ -31,7 +31,8 @@ export function init(onPlay) {
   const drop = () => { lifted?.firstChild.classList.remove('lift'); lifted = null; };
   layer.addEventListener('pointerdown', e => {
     const c = e.target.closest('.card.mine');
-    if (!c || !legal.includes(c.dataset.id)) return;
+    // No playing while cards are still moving (e.g. a won trick gliding to its pile).
+    if (!c || !legal.includes(c.dataset.id) || performance.now() < idleAt) return;
     lifted = c;
     c.firstChild.classList.add('lift');
   });

@@ -1,5 +1,5 @@
-// App shell is cache-first; bump CACHE on every deploy. Other origins (fonts, Firebase) go to the network.
-const CACHE = 'belot-v6';
+// Network-first so a new deploy shows on the next load; the cache is only the offline fallback.
+const CACHE = 'belot-v7';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/ui.js', 'js/motion.js', 'js/engine.js', 'js/bot.js',
   'js/store.js', 'js/sound.js', 'js/firebase-config.js', 'js/vendor/peerjs.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
@@ -9,5 +9,8 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request)));
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
+    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
