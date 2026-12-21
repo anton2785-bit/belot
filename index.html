@@ -6,19 +6,26 @@
 <title>Belot — 4 players</title>
 <meta name="claude:search" content="A Belot card game for four players in two teams, played online from separate phones at a named table or pass-and-play on one device. Players bid on a trump suit, No Trumps or All Trumps, then play tricks with legal moves enforced and declarations scored automatically. Green card-table look. Also known as Belote or Bulgarian Belot.">
 <style>
-body{margin:0;font-family:system-ui,sans-serif;background:#0f5132;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center}
-header{padding:8px 12px;display:flex;gap:6px 20px;flex-wrap:wrap;justify-content:center;background:#0a3622;width:100%;box-sizing:border-box}
+body{--felt:#0f5132;margin:0;font-family:system-ui,sans-serif;background:var(--felt);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+header{padding:8px 12px;display:flex;gap:6px 20px;flex-wrap:wrap;justify-content:center;background:rgba(0,0,0,.3);width:100%;box-sizing:border-box}
 #table{display:grid;grid-template:". top ." auto "left mid right" 1fr ". bot ." auto/1fr 2fr 1fr;width:min(900px,100%);flex:1;gap:8px;padding:8px;box-sizing:border-box}
 .seat{text-align:center;align-self:center;min-width:0}
 .turn{color:#ffd54f;font-weight:700}
 #mid{grid-area:mid;position:relative;min-height:240px}
 #mid .card{position:absolute;transform:translate(-50%,-50%)}
+.sweep .card{position:fixed;z-index:1;transform:translate(-50%,-50%);transition:left .45s ease .9s,top .45s ease .9s,opacity .45s ease .9s,transform .45s ease .9s}
+.sweep .card:disabled{opacity:1}
+.sweep .card.gone{opacity:0;transform:translate(-50%,-50%) scale(.5)}
+.teams{display:flex;gap:12px 32px;flex-wrap:wrap;justify-content:center}
+.teams h3{margin:4px 0}
+#bgpick{position:fixed;right:8px;bottom:8px;z-index:2;font-size:13px;display:flex;flex-direction:row;align-items:center;gap:6px;background:rgba(0,0,0,.35);padding:4px 8px;border-radius:6px}
+#bgpick select{font-size:16px;border-radius:4px}
 .card{display:inline-flex;align-items:center;justify-content:center;width:min(56px,11vw);height:min(80px,16vw);border-radius:6px;background:#fff;color:#111;border:1px solid #333;font-size:20px;font-weight:600;margin:2px;padding:0;cursor:pointer}
 .card.red{color:#c00}
 .card:disabled{opacity:.35;cursor:default}
 #mid .card:disabled{opacity:1}
 .back{display:inline-block;width:12px;height:22px;border-radius:3px;margin:1px;background:repeating-linear-gradient(45deg,#234 0 4px,#456 4px 8px)}
-#overlay{position:fixed;inset:0;background:#0a3622;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px}
+#overlay{position:fixed;inset:0;background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,.3)),var(--felt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px}
 .panel{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px;max-width:480px}
 button.act{font-size:16px;min-height:44px;padding:8px 14px;margin:3px;border-radius:6px;border:0;cursor:pointer}
 button.act:disabled{opacity:.5;cursor:default}
@@ -30,6 +37,10 @@ label{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 </head>
 <body>
 <div id="app"></div>
+<label id="bgpick">Background <select id="bg">
+  <option value="#0f5132">Green felt</option><option value="#123c69">Blue</option><option value="#5c1a2b">Burgundy</option>
+  <option value="#4a2c17">Wood brown</option><option value="#22262b">Charcoal</option><option value="#3d2a5c">Plum</option>
+</select></label>
 <script>
 const SUITS=['♣','♦','♥','♠'], RANKS=['7','8','9','10','J','Q','K','A'];
 const TORD=['7','8','Q','K','10','A','9','J'], PORD=['7','8','9','J','Q','K','10','A'];
@@ -41,6 +52,7 @@ let G={scores:[0,0],dealer:3};
 // mode: 'menu' | 'local' (one device) | 'online' (one phone each, state in the shared db)
 let mode='menu', db=null, code='', myId='', myName='', mySeat=null, seats=[null,null,null,null], unsub=[], loadTimer=0;
 // p2p (any other host, e.g. GitHub Pages): the creator's phone holds the game and sends each guest only their own hand
+let animKey='';
 let peer=null, isHost=false, conns=[], hostConn=null, hostAct=false, dbTried=false, peerFail='';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -139,7 +151,7 @@ function play(i){
   if(G.trick.length<4) return next();
   const w=winner(G.trick).p, t=w%2;
   G.pts[t]+=G.trick.reduce((a,x)=>a+pts(x.c),0); G.tricks[t]++;
-  G.last=G.trick; G.trick=[]; G.msg=`${NAMES[w]} won the trick.`;
+  G.last=G.trick; G.lastW=w; G.trick=[]; G.msg=`${NAMES[w]} won the trick.`;
   if(!G.hands[0].length){G.pts[t]+=10; return endRound();}
   G.turn=w; G.hidden=true; commit();
 }
@@ -193,6 +205,11 @@ function goOnline(){
   ];
 }
 async function sit(i){
+  if(mode==='p2p'){
+    if(!isHost) return hostConn?.send({sit:i});
+    if(!G.phase&&!seats[i]){seats[i]={...seats[mySeat],seat:i}; seats[mySeat]=null; mySeat=i; setNames(); commit();}
+    return;
+  }
   try{ if(mySeat!==null) await seatRef(mySeat).delete(); await seatRef(i).set({seat:i,id:myId,name:myName}); }
   catch(e){alertMsg('Could not take the seat: '+(e.message||e));}
 }
@@ -219,11 +236,12 @@ function broadcast(){
   try{localStorage.setItem('belot-host-'+code,JSON.stringify({G,seats,t:Date.now()}));}catch{}
 }
 function p2pHost(){
-  readMenu(); mode='p2p'; isHost=true; mySeat=0; conns=[];
+  readMenu(); mode='p2p'; isHost=true; conns=[];
   let saved=null; try{saved=JSON.parse(localStorage.getItem('belot-host-'+code));}catch{}
   if(saved&&Date.now()-saved.t<6*3600e3){G=saved.G; seats=saved.seats;} // host reloaded: resume, guests rejoin their seats
   else {G={scores:[0,0],dealer:3}; seats=[null,null,null,null];}
-  seats[0]={seat:0,id:myId,name:myName}; setNames(); render();
+  let me=seats.findIndex(s=>s?.id===myId); if(me<0) me=seats.findIndex(s=>!s); if(me<0) me=0;
+  seats[me]={seat:me,id:myId,name:myName}; mySeat=me; setNames(); render();
   peer?.destroy(); peer=new Peer('belot-tbl-'+code);
   peer.on('error',e=>{G.err=netErr(e); render();});
   peer.on('connection',c=>{
@@ -237,9 +255,14 @@ function onGuest(c,d){
     const id=String(d.id).slice(0,40);
     let i=seats.findIndex(s=>s?.id===id);
     if(i<0&&!G.phase) i=seats.findIndex(s=>!s);
-    if(i<1){c.send({full:true}); return;}
+    if(i<0){c.send({full:true}); return;}
     seats[i]={seat:i,id,name:String(d.name||'Player').slice(0,20)}; c.seat=i;
     conns=conns.filter(x=>x.seat!==i); conns.push(c); setNames(); commit(); return;
+  }
+  if(d.sit!==undefined){
+    const to=d.sit|0;
+    if(!G.phase&&to>=0&&to<4&&!seats[to]&&seats[c.seat]?.id){seats[to]={...seats[c.seat],seat:to}; seats[c.seat]=null; c.seat=to; setNames(); commit();}
+    return;
   }
   if(c.seat!==G.turn||!G.phase) return;
   hostAct=true;
@@ -263,6 +286,21 @@ function p2pJoin(){
   peer?.destroy(); peer=new Peer(); peer.on('open',go); peer.on('error',e=>fail(netErr(e)));
 }
 
+// a finished trick stays a moment, then slides to the winner's seat; drawn in its own layer so re-renders don't cut it short
+function sweep(rel,pos){
+  if(!G.last||G.lastW==null) return;
+  const k=JSON.stringify(G.last), mid=document.getElementById('mid');
+  if(k===animKey||!mid) return;
+  animKey=k;
+  const r=mid.getBoundingClientRect(), w=G.lastW;
+  const at=p=>[r.left+r.width*parseFloat(pos[p][0])/100+'px', r.top+r.height*parseFloat(pos[p][1])/100+'px'];
+  const layer=document.createElement('div'); layer.className='sweep';
+  layer.innerHTML=G.last.map(t=>{const [x,y]=at(rel(t.p)); return cardHtml(t.c,`disabled style="left:${x};top:${y}"`);}).join('');
+  document.body.append(layer);
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches, [x,y]=at(rel(w));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>layer.querySelectorAll('.card').forEach(e=>{if(!still){e.style.left=x;e.style.top=y;}e.classList.add('gone');})));
+  setTimeout(()=>layer.remove(),1600);
+}
 const cardHtml=(c,attrs='')=>`<button class="card${red(c)?' red':''}" ${attrs} aria-label="${esc(c.r+c.s)}">${esc(c.r)}${esc(c.s)}</button>`;
 
 function render(){
@@ -286,11 +324,12 @@ function render(){
   if(online&&!G.phase){
     const all=seats.every(Boolean);
     app.innerHTML=`<div class="panel"><h2>Table: ${esc(code)}</h2>
-      <p class="muted">Friends join by opening this page and typing the table name <b>${esc(code)}</b>. Players 1 and 3 are partners, as are 2 and 4.</p>
+      <p class="muted">Friends join by opening this page and typing the table name <b>${esc(code)}</b>. Tap a free seat to pick your team.</p>
       ${G.err?`<p>Can't reach the table${G.err===true?'':': '+esc(G.err)}.</p>`:''}
       ${mode==='p2p'&&!isHost&&!hostConn?.open?'<button class="act" onclick="p2pJoin()">Rejoin</button>':''}
-      ${seats.map((s,i)=>`<div>Seat ${i+1}: ${s?`<b>${esc(s.name)}</b>${s.id===myId?' (you)'+(mode==='online'?' <button class="act" onclick="leave()">Leave seat</button>':''):''}`
-        :mode==='online'?`<button class="act" onclick="sit(${i})">Sit here</button>`:'<span class="muted">empty</span>'}</div>`).join('')}
+      <div class="teams">${[[0,2],[1,3]].map((t,ti)=>`<div><h3>Team ${'AB'[ti]}</h3>${t.map(i=>{const s=seats[i];
+        return `<div>Seat ${i+1}: ${s?`<b>${esc(s.name)}</b>${s.id===myId?' (you)'+(mode==='online'?' <button class="act" onclick="leave()">Leave seat</button>':''):''}`
+          :`<button class="act" onclick="sit(${i})">${mySeat===null?'Sit here':'Move here'}</button>`}</div>`;}).join('')}</div>`).join('')}</div>
       ${all&&mySeat!==null&&(mode==='online'||isHost)?'<button class="act" onclick="startGame()">Start game</button>':`<p class="muted">${all?(mode==='p2p'?'Waiting for the host to start.':'Table is full — you are watching.'):'Waiting for 4 players…'}</p>`}
       ${mode==='p2p'&&isHost?'<p class="muted">Keep this page open: the game runs on your phone.</p>':''}
       <p class="muted" id="note"></p></div>`;
@@ -301,10 +340,10 @@ function render(){
     <span>Contract: ${G.c?`<b>${esc(BIDNAME[G.c]||G.c)}</b> by ${esc(NAMES[G.bidder])}${G.mult>1?' ('+esc(BIDNAME['x'+G.mult])+')':''}`:'—'}</span>
     <span class="muted">Dealer: ${esc(NAMES[G.dealer])} · first to 151${online?` · table ${esc(code)}`:''}</span></header>`;
   if(G.phase==='done'){
-    const canDeal=!online||mySeat===0;
+    const canDeal=mode==='local'||(mode==='p2p'?isHost:mySeat===0);
     app.innerHTML=head+`<div class="panel"><p>${esc(G.msg)}</p>
       ${over?`<h2>${TEAM[G.scores[0]>G.scores[1]?0:1]} wins the game!</h2>`:''}
-      ${canDeal?`<button class="act" onclick="${over?'G.scores=[0,0];':''}newRound()">${over?'New game':'Next round'}</button>`:`<p class="muted">Waiting for ${esc(NAMES[0])} to deal the next round.</p>`}
+      ${canDeal?`<button class="act" onclick="${over?'G.scores=[0,0];':''}newRound()">${over?'New game':'Next round'}</button>`:`<p class="muted">Waiting for ${mode==='p2p'?'the host':esc(NAMES[0])} to deal the next round.</p>`}
       ${mode==='online'&&mySeat!==null?'<p class="muted"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="sure" style="width:auto"> I want to end this game</label><button class="act" onclick="resetTable()">Back to seats</button></p><p id="note" class="muted"></p>':''}</div>`;
     return;
   }
@@ -324,9 +363,9 @@ function render(){
     seatsHtml+=`<div class="seat" style="grid-area:${area[rel(p)]}"><div>${label(p)}</div>
       <div>${'<span class="back"></span>'.repeat(G.hands[p].length)}</div><div class="muted">${G.phase==='play'?esc(G.ann[p]):''}</div></div>`;
   }
-  const shown=G.trick.length?G.trick:(online&&G.last)||[];
+  const shown=G.trick;
   const mid=`<div id="mid">${shown.map(t=>cardHtml(t.c,`disabled style="left:${pos[rel(t.p)][0]};top:${pos[rel(t.p)][1]}"`)).join('')}</div>`;
-  if(watching){app.innerHTML=head+`<div id="table">${seatsHtml}${mid}</div><p class="muted">You are watching. ${esc(G.msg)}</p>`;return;}
+  if(watching){app.innerHTML=head+`<div id="table">${seatsHtml}${mid}</div><p class="muted">You are watching. ${esc(G.msg)}</p>`;sweep(rel,pos);return;}
   const ok=G.phase==='play'&&mine?legal(G.hands[me],G.trick,me):[];
   const hand=G.hands[me].map((c,i)=>cardHtml(c,ok.includes(c)?`onclick="play(${i})"`:'disabled')).join('');
   let ctl='';
@@ -339,6 +378,7 @@ function render(){
       +`<button class="act" onclick="bid('pass')">Pass</button><p class="muted">${esc(G.bidlog.join(' · ')||'You bid first.')}</p>`;
   } else ctl=`<p class="muted">${online?esc(G.msg)+' · ':''}Your team's trick points: ${esc(G.pts[me%2])} · ${esc(G.ann[me]||'')}</p>`;
   app.innerHTML=head+`<div id="table">${seatsHtml}${mid}<div class="seat" style="grid-area:bot"><div>${label(me)}${online?' (you)':''}${mine?` — ${G.phase==='bid'?'your bid':'play a card'}`:''}</div><div>${hand}</div>${ctl}</div></div>`;
+  sweep(rel,pos);
 }
 
 // self-check of trick rules
@@ -347,6 +387,10 @@ function render(){
   console.assert(power({s:'♥',r:'9'},'♥')>power({s:'♥',r:'A'},'♥'),'trump 9 > A');
   console.assert(legal([{s:'♥',r:'7'},{s:'♣',r:'A'}],[{p:0,c:{s:'♠',r:'A'}}],1).length===1,'must trump');
   G=save;})();
+{const bg=document.getElementById('bg');
+  try{const v=localStorage.getItem('belot-bg'); if([...bg.options].some(o=>o.value===v)) bg.value=v;}catch{}
+  const setBg=()=>{document.body.style.setProperty('--felt',bg.value); try{localStorage.setItem('belot-bg',bg.value);}catch{}};
+  bg.addEventListener('change',setBg); setBg();}
 render();
 // PeerJS for p2p tables: try the copy next to this page first, then two CDNs; report failure instead of hiding the buttons
 function loadPeer(srcs){
