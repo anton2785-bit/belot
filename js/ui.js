@@ -21,7 +21,7 @@ function lobby(s, me, code, uid, online) {
   $('seats').innerHTML = s
     ? s.seats.map((p, i) => `<li class="${i === me ? 'me' : ''}"><span class="text-cream/60">${SEAT[i]} · ${TEAM[i % 2]}</span><span class="truncate">${p ? esc(p.name) + (p.uid === s.host ? ' <span class="text-cream/50">· host</span>' : '') : '<span class="text-cream/40">Open · bot if empty</span>'}</span></li>`).join('')
     : '<li class="justify-center! text-cream/60">Looking for this room…</li>';
-  $('lobbyHint').textContent = !s ? '' : online ? 'Share the invite link. Empty seats are filled by bots.' : 'Open the invite link in another tab of this browser. Online play needs Firebase setup.';
+  $('lobbyHint').textContent = !s ? '' : online ? 'Share the invite link. Empty seats are filled by bots. Keep this tab open if you created the room.' : 'Open the invite link in another tab of this browser.';
   $('sitForm').hidden = !s || me >= 0;
   $('readyRow').hidden = !s || me < 0;
   $('startBtn').hidden = s?.host !== uid;

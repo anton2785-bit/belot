@@ -16,6 +16,8 @@ body {
   font-family: var(--font-sans); color: var(--color-cream);
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  position: fixed; inset: 0; /* iOS Safari: stops the rubber-band bounce dragging the whole table */
 }
 #app { position: relative; width: 100%; max-width: 460px; height: 100dvh; margin: 0 auto; overflow: clip; /* clip, not hidden: focusing an off-screen sheet button must not scroll the table */ background: var(--color-felt); }
 .screen { position: absolute; inset: 0; }
@@ -44,7 +46,7 @@ body {
 .btn { padding: 0 20px; cursor: pointer; transition: transform .25s var(--ease-spring), background-color .2s; }
 .btn:active { transform: scale(0.96); background-color: rgb(255 255 255 / 0.18); }
 .btn.primary { background: var(--color-cream); color: #143a22; border-color: transparent; }
-.btn.quiet { height: 36px; background: none; border: 0; font-weight: 500; font-size: 15px; color: rgb(253 250 240 / 0.6); backdrop-filter: none; }
+.btn.quiet { height: 36px; background: none; border: 0; font-weight: 500; font-size: 15px; color: rgb(253 250 240 / 0.6); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .btn.suit { flex: 1; font-size: 22px; background: var(--color-cream); border-color: transparent; color: var(--color-ink); }
 .field { padding: 0 16px; font-weight: 500; outline: none; user-select: text; -webkit-user-select: text; }
 .field::placeholder { color: rgb(253 250 240 / 0.4); text-transform: none; }
@@ -102,7 +104,7 @@ body {
 
 /* Cards: 32 absolutely positioned elements driven by js/motion.js */
 #cards { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
-.card { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); will-change: transform; }
+.card { position: absolute; left: 0; top: 0; touch-action: none; width: var(--cw); height: var(--ch); will-change: transform; }
 .card.mine { pointer-events: auto; cursor: pointer; }
 .face { position: absolute; inset: 0; border-radius: calc(var(--cw) * 0.11); transition: transform .22s var(--ease-spring), filter .2s; }
 .face.lift { transform: translateY(-14px) scale(1.1); }

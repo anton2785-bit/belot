@@ -66,10 +66,17 @@ function home() {
   draw();
 }
 
-async function join(c) {
-  enter(await openRoom(c), c);
-  history.replaceState(null, '', '?room=' + c);
+async function join(c, create) {
+  try {
+    enter(await openRoom(c, create), c);
+    history.replaceState(null, '', '?room=' + c);
+    return true;
+  } catch (e) {
+    toast(e.message);
+    home();
+  }
 }
+addEventListener('belot:lost', () => { toast('Lost the host. The room continues when they come back.'); home(); });
 
 const actions = {
   async practice() {
@@ -81,9 +88,8 @@ const actions = {
     enter(r, 'practice');
   },
   async create() {
-    const c = newRoomCode(), r = await openRoom(c);
-    await r.update(cur => cur ?? newGame({ host: uid }));
-    await join(c);
+    const c = newRoomCode();
+    if (await join(c, true)) await room.update(cur => cur ?? newGame({ host: uid }));
   },
   async share() {
     const url = `${location.origin}${location.pathname}?room=${code}`;
