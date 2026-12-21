@@ -46,7 +46,7 @@ function draw(instant) {
 function bots() {
   clearTimeout(botTimer);
   const s = state;
-  if (!s || s.host !== uid || !['bid1', 'bid2', 'play'].includes(s.phase) || !s.seats[s.turn]?.bot) return;
+  if (!s || s.host !== uid || !['bid', 'play'].includes(s.phase) || !s.seats[s.turn]?.bot) return;
   botTimer = setTimeout(() => room.update(c => c?.v === s.v ? apply(c, c.turn, botMove(c, c.turn)) : undefined),
     Math.max(700, motion.idleAt - performance.now() + 300));
 }
@@ -99,9 +99,10 @@ const actions = {
   },
   switch: () => act({ type: 'join', uid, team: 1 - seatOf(state) % 2 }),
   start: () => act({ type: 'start' }),
-  take: () => act({ type: 'take' }),
+  bid: c => act({ type: 'bid', contract: c }),
   pass: () => act({ type: 'pass' }),
-  name: s => act({ type: 'name', suit: s }),
+  contra: () => act({ type: 'contra' }),
+  recontra: () => act({ type: 'recontra' }),
   next: () => act({ type: 'next' }),
   home,
 };

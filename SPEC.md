@@ -19,77 +19,73 @@ Ponytail rules: smallest complete code, no speculative options, no extra deps.
 ## Cards & seats
 
 - Card id = rank + suit, e.g. `"JH"`, `"TS"` (T = ten). Ranks `7 8 9 T J Q K A`, suits `S H D C`.
-- Seats `0..3` in play order (clockwise). `next = (s+1)%4`. Teams: seats 0,2 = team 0 ("N–S"), seats 1,3 = team 1 ("E–W"). Partner = `(s+2)%4`.
-- Screen: the viewer's seat at bottom, `me+1` left, `me+2` top, `me+3` right. "Dealer's left" = `dealer+1`.
+- Seats `0..3` in play order (counter-clockwise, see Rules). `next = (s+1)%4`. Teams: seats 0,2 = team 0 ("N–S"), seats 1,3 = team 1 ("E–W"). Partner = `(s+2)%4`.
 
-## State (plain JSON — it is stored as a JSON string in Firebase)
+## State (plain JSON — stored as a JSON string by the sync layer)
 
 ```js
 {
-  v: 0,                    // increments on every applied action
-  phase: 'lobby'|'bid1'|'bid2'|'play'|'roundEnd'|'gameOver',
-  host: 'uid',             // creator; runs the bots
-  seats: [{name, uid, bot:false}|null, x4],
-  target: 1000,
-  scores: [0,0],           // game totals
-  reserve: 0,              // "litige" points carried to next round winner
-  round: 0,                // increments on each new deal (drives shuffle animation)
-  dealer: 0,
-  turn: 0,                 // seat to act
-  hands: [[ids],[ids],[ids],[ids]],
-  stock: [ids],            // undealt cards; top = last element
-  upCard: 'JH'|null,       // turned card during bidding
-  passes: 0,
-  trump: 'H'|null,
-  taker: seat|null,
-  belote: seat|null,       // holder of trump K+Q after the full deal
-  trick: [{seat, card}],   // current trick, in play order
-  leader: seat,
-  piles: [[ids],[ids],[ids],[ids]],   // cards won, per winning seat
-  tricksWon: [0,0],        // per team, this round
-  points: [0,0],           // card points per team, this round (incl. dix de der)
-  last: null | { trick:[{seat,card}], winner },   // last completed trick
-  result: null | { points:[a,b], belote:team|null, capot:team|null, made:bool, litige:bool, gained:[a,b] }
+  v: 0, phase: 'lobby'|'bid'|'play'|'roundEnd'|'gameOver',
+  host: 'uid', seats: [{name, uid, bot}|null, x4],
+  target: 151, scores: [0,0],
+  reserve: 0,              // "висяща" game points carried to the next deal's winner
+  round: 0, dealer: 0, turn: 0,
+  hands: [[ids]x4], stock: [ids],
+  contract: null|'C'|'D'|'H'|'S'|'N'|'A',   // clubs<diamonds<hearts<spades<no trumps<all trumps
+  taker: seat|null,        // last bidder
+  mult: 1|2|4,             // contra / re-contra
+  passes: 0,               // consecutive passes in bidding
+  decl: [[{type:'seq'|'carre'|'belot', cards:[ids], points}]x4],  // fixed when play starts; belot added when played
+  trick: [{seat, card}], leader: seat,
+  piles: [[ids]x4], tricksWon: [0,0], points: [0,0],    // raw card points per team incl. last-10
+  last: null | { trick, winner },
+  result: null | { raw:[a,b], cards:[a,b], decl:[a,b], belot:[a,b], capot:team|null, made:bool, hanging:bool, gained:[a,b] }
 }
 ```
 
 ## Engine API (`js/engine.js`)
 
 ```js
-export const SUITS, RANKS
+export const SUITS, RANKS, CONTRACTS = ['C','D','H','S','N','A']
 export function suit(card), rank(card)
-export function cardPoints(card, trump)
-export function newGame({host, seats}) -> state (phase 'lobby')
-export function legalCards(state, seat) -> [ids]     // [] when not seat's turn to play
-export function trickWinner(trick, trump) -> seat
-export function apply(state, seat, action) -> NEW state (never mutates input), throws Error on illegal action
-// actions:
-//  {type:'join', name, uid}      lobby: take first free seat (no-op if uid already seated)
-//  {type:'start'}                host only; empty seats become bots; deals round 1
-//  {type:'take'}                 bid1: trump = suit(upCard)
-//  {type:'name', suit}           bid2: any suit except suit(upCard)
-//  {type:'pass'}                 bid1/bid2
-//  {type:'play', card}           play: must be in legalCards
-//  {type:'next'}                 roundEnd: deal the next round (dealer+1); anyone may send
-export function sortHand(cards, trump) -> ids   // display order: suits grouped, alternating colours, by trick strength
+export function isTrump(card, contract)          // contract==='A' || suit(card)===contract
+export function cardPoints(card, contract)       // trump or plain value (no doubling here)
+export function newGame({host}) -> state (phase 'lobby')
+export function legalCards(state, seat) -> [ids]
+export function legalBids(state, seat) -> [actions]   // every bid/pass/contra/recontra action allowed now ([] if not seat's turn)
+export function trickWinner(trick, contract) -> seat
+export function apply(state, seat, action) -> NEW state, throws on illegal
+// actions: {type:'join', name, uid, team?} | {type:'start'} | {type:'bid', contract} | {type:'pass'}
+//          {type:'contra'} | {type:'recontra'} | {type:'play', card} | {type:'next'}
+export function sortHand(cards, contract) -> ids
+export function declarations(hand, contract) -> [{type, cards, points}]   // seq + carre found in an 8-card hand
 ```
 
-## Rules (French Belote — do not invent anything else)
+## Rules — Bulgarian Belot (source: belot.bg/belot/rules). Do not invent anything else.
 
-- Deal: shuffle 32; deal 5 to each starting at dealer+1; turn up the next card (`upCard`).
-- bid1: from dealer+1, each player may `take` (trump = upCard suit) or `pass`.
-- bid2 (after 4 passes): from dealer+1, each may `name` another suit or `pass`. 4 more passes → reshuffle, dealer+1 deals again (`round`++).
-- After a take: taker gets upCard + 2, others 3 (from stock) → 8 each. `belote` = seat holding trump K and Q. Play starts: leader = turn = dealer+1.
-- Values trump: J20 9 14 A11 T10 K4 Q3 8 0 7 0. Non-trump: A11 T10 K4 Q3 J2 9 0 8 0 7 0. Order trump J 9 A T K Q 8 7; plain A T K Q J 9 8 7.
-- Legal play: must follow suit. If trump led, must beat the highest trump on the trick if able. If void in led suit: if partner is currently winning the trick → any card; else must trump if holding trump (must overtrump a trump already on the trick if able, else any trump); else any card.
-- Trick: highest trump wins, else highest of led suit. Winner leads next. Cards go to `piles[winner]`.
-- Last trick: +10 (dix de der). Total card points = 162.
-- Round end: taker team total = card points + 20 if belote holder is on that team. Same for defence.
-  - Capot (one team took all 8 tricks): that team gets 252 (+20 belote if theirs); other gets only its belote.
-  - Taker total > defence total: each team scores its own total.
-  - Taker total < defence total ("dedans"): defence 162 + its belote; taker team only its belote.
-  - Equal ("litige"): defence scores its total; taker team's total goes to `reserve`, added to the winning team of the next round.
-- After scoring: if a team ≥ target → `gameOver` (higher wins; if both equal keep playing). Else `roundEnd`.
+- Seats `0..3` in play order: `next = (s+1)%4`. Play is counter-clockwise, so on screen `me+1` sits on the RIGHT, `me+2` top, `me+3` LEFT. Dealer's right = `dealer+1`: bids first and leads the first trick.
+- Deal: shuffle; deal 3 to each then 2 to each starting at dealer+1 (5 each). Bidding. Then 3 more each (8 each). If all four pass with no bid: next dealer (dealer+1) deals again (`round`++).
+- Bidding (phase 'bid', from dealer+1): `bid` a contract strictly higher than the current one (resets mult to 1), `pass`, `contra` (only a player of the team opposing `taker`, only when mult===1), `recontra` (only the taker's team, only when mult===2). Bidding ends after 3 consecutive passes following any bid/contra/recontra.
+- Ranking: trump (or every suit in All Trumps) J 9 A T K Q 8 7, values J20 9:14 A11 T10 K4 Q3 8:0 7:0. Plain (or every suit in No Trumps) A T K Q J 9 8 7, values A11 T10 K4 Q3 J2 others 0.
+- Legal play:
+  - Always follow the led suit if able.
+  - Suit contract: if trump led, must beat the highest trump on the trick if able. If void in led suit: partner winning the trick → any card; else must trump if holding trump; if a trump is already on the trick must overtrump if able, else ANY card (no undertrump obligation).
+  - No Trumps: only follow suit.
+  - All Trumps: follow suit and must beat the highest card of the led suit on the trick if able; void → any card.
+- Trick winner: suit contract highest trump else highest of led suit; NT/AT highest of led suit.
+- Last trick +10. Capot (one team takes all 8 tricks): +90 premium to that team.
+- Declarations (not in No Trumps), computed automatically for every hand when play starts and stored in `decl`:
+  - Sequences in one suit, rank order 7 8 9 T J Q K A: 3 = terce 20, 4 = quarte 50, 5+ = quinte 100 (a run of 8 = quinte + terce).
+  - Carré (four of a rank): J 200, 9 150, A/K/Q/T 100; 7s and 8s nothing. A card used in a carré is not reused in a sequence (shortcut: site lets the player choose).
+  - Team comparison: only the team holding the single best sequence (longest; then highest top card) scores ALL its sequences; if the best sequences of both teams are equal, no sequence scores. Same for carrés: the team with the best carré (J > 9 > A > T > K > Q) scores all its carrés.
+  - Belot: K+Q of trump (in All Trumps: K+Q of any suit, 20 each pair), held by one player; added to `decl` and scored when the first of the pair is played. Never compared, never in No Trumps.
+- Round score (raw points): team total = card points + scoring declarations + belots + capot 90. In No Trumps card points (incl. last 10) are doubled (total 260), premiums not. Totals: suit 162, NT 260, AT 258 (+ premiums).
+  - Made: taker's team total > other team's total → each team gets round(own total).
+  - Failed ("вкарана"): taker's team total < other → the other team gets round(both totals).
+  - Hanging ("висяща", equal): other team gets round(own); round(taker team total) is added to `reserve`, which the winner (made: taker team / failed: defenders) of the next non-hanging deal receives.
+  - Contra/recontra (mult 2/4): the winning team gets round(both totals) × mult; hanging with contra puts round(both)×mult into reserve.
+  - round(x) for game points = floor((x + 10 - t) / 10) with t = 6 for suit contracts, 5 for No Trumps, 4 for All Trumps (shortcut: site's tie-rounding subtleties not modelled).
+- Game: first team to ≥151 wins; if both, higher; if equal keep playing. A game never ends on a capot deal ("с капо не се излиза"): play another deal.
 
 ## Sync API (`js/store.js`)
 

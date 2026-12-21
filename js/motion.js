@@ -6,7 +6,7 @@ const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 const EASE_IN = 'cubic-bezier(0.4, 0, 0.7, 0.6)';
 const ALL = SUITS.flatMap(s => RANKS.map(r => r + s));
 const GLYPH = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
-const SPOT = [[0, 0.42], [-0.62, 0], [0, -0.42], [0.62, 0]]; // trick spots by screen position, in card units
+const SPOT = [[0, 0.42], [0.62, 0], [0, -0.42], [-0.62, 0]]; // trick spots by screen position (me, right, top, left), in card units
 const SMALL = 0.42;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = q => document.querySelector(q);
@@ -63,9 +63,7 @@ export function layout(s, me, { W, C, plates, handY }) {
   const P = {}, rel = seat => (seat - me + 4) % 4;
   const put = (id, x, y, o) => { P[id] = { x, y, r: 0, s: 1, z: 1, up: false, ...o }; };
   ALL.forEach((id, i) => put(id, C.x, C.y - i * 0.3, { z: i + 1 }));
-  const dx = s.upCard ? cw * 0.6 : 0;
-  s.stock.forEach((id, i) => put(id, C.x - dx, C.y - i * 0.3, { z: i + 1 }));
-  if (s.upCard) put(s.upCard, C.x + dx, C.y, { up: true, z: 40 });
+  s.stock.forEach((id, i) => put(id, C.x, C.y - i * 0.3, { z: i + 1 }));
   s.piles.forEach((pile, seat) => {
     const p = rel(seat), b = plates[p];
     const [x, y] = p % 2 ? [b.x + b.w / 2, b.y - 8 - ch * SMALL / 2] : [b.x + b.w + 10 + cw * SMALL / 2, b.y + b.h / 2];
@@ -75,7 +73,7 @@ export function layout(s, me, { W, C, plates, handY }) {
     const p = rel(seat), n = hand.length;
     if (p === 0) {
       const step = Math.min(cw * 0.72, (W - 24 - cw) / Math.max(n - 1, 1));
-      sortHand(hand, s.trump).forEach((id, i) => {
+      sortHand(hand, s.contract).forEach((id, i) => {
         const o = i - (n - 1) / 2;
         put(id, W / 2 + o * step, handY + o * o * 0.9, { r: o * 1.6, up: true, z: 100 + i });
       });
@@ -93,7 +91,6 @@ const tilt = id => (id.charCodeAt(0) * 7 + id.charCodeAt(1)) % 9 - 4;
 function zoneMap(s) {
   const z = {};
   s.stock.forEach(id => { z[id] = 'stock'; });
-  if (s.upCard) z[s.upCard] = 'up';
   s.hands.forEach((h, i) => h.forEach(id => { z[id] = 'h' + i; }));
   s.piles.forEach((h, i) => h.forEach(id => { z[id] = 'p' + i; }));
   s.trick.forEach(t => { z[t.card] = 't'; });
@@ -140,7 +137,7 @@ export function update(s, me, instant) {
   }
   if (!prev) {
     // A fresh deal gets the full shuffle + deal; joining mid-round just places the cards.
-    const fresh = s.phase === 'bid1' && s.passes === 0;
+    const fresh = s.phase === 'bid' && s.passes === 0 && !s.contract;
     ALL.forEach((id, i) => place(id, fresh ? { x: C.x, y: C.y - i * 0.3, r: 0, s: 1, z: i + 1, up: false } : next[id]));
     poses = fresh ? Object.fromEntries(ALL.map(id => [id, { x: C.x, y: C.y - ALL.indexOf(id) * 0.3, r: 0, s: 1, z: ALL.indexOf(id) + 1, up: false }])) : next;
     prev = fresh ? { ...s, round: -1, last: null } : s;
@@ -161,8 +158,7 @@ export function update(s, me, instant) {
   const sweep = s.last && JSON.stringify(s.last) !== JSON.stringify(prev.last) ? s.last : null;
   const base = shuffle ? 900 : 0;
   const order = [];
-  for (let i = 1; i <= 4; i++) for (const id of s.hands[(s.dealer + i) % 4]) if (shuffle || [undefined, 'stock', 'up'].includes(zones[id])) order.push(id);
-  const dealEnd = base + order.length * 100 + 450;
+  for (let i = 1; i <= 4; i++) for (const id of s.hands[(s.dealer + i) % 4]) if (shuffle || [undefined, 'stock'].includes(zones[id])) order.push(id);
 
   ALL.forEach((id, k) => {
     const to = next[id], from = poses[id], di = order.indexOf(id), st = sweep?.trick.findIndex(t => t.card === id) ?? -1;
@@ -186,7 +182,7 @@ export function update(s, me, instant) {
       pts.push([t0, { ...pts.at(-1)[1], z: 500 + di }, EASE_IN], [t0 + 220, { x: (a.x + to.x) / 2, y: Math.min(a.y, to.y) - ch * 0.8, r: to.r / 2, s: (a.s + to.s) / 2, z: 500 + di }], [t0 + 450, to]);
       flipAt = t0 + 450;
     } else {
-      const t0 = shuffle && id === s.upCard ? dealEnd - 300 : base;
+      const t0 = base;
       hold(t0);
       pts.push([t0 + 450, to]);
       if (z1[id] === 't') pts.push([t0 + 520, { ...to, s: to.s * 0.93 }], [t0 + 640, to]); // impact on the felt

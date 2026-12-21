@@ -1,5 +1,5 @@
 // App shell is cache-first; bump CACHE on every deploy. Other origins (fonts, Firebase) go to the network.
-const CACHE = 'belot-v3';
+const CACHE = 'belot-v4';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/ui.js', 'js/motion.js', 'js/engine.js', 'js/bot.js',
   'js/store.js', 'js/firebase-config.js', 'js/vendor/peerjs.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

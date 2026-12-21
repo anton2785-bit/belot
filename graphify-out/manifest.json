@@ -1,0 +1,146 @@
+{
+  "css/app.css": {
+    "mtime": 1797855220.08895,
+    "seen": 1797855298.476558,
+    "ast_hash": "9ba6cd29d884f180cec60ef27bcab6f7",
+    "semantic_hash": ""
+  },
+  "database.rules.json": {
+    "mtime": 1797851237.6780982,
+    "seen": 1797855298.4765644,
+    "ast_hash": "c607268af962156df6a6120bcadb5d08",
+    "semantic_hash": ""
+  },
+  "js/bot.js": {
+    "mtime": 1797854236.9750454,
+    "seen": 1797855298.4765673,
+    "ast_hash": "2aa84f1e090e658c31698c626a7255a6",
+    "semantic_hash": ""
+  },
+  "js/engine.js": {
+    "mtime": 1797854205.2169137,
+    "seen": 1797855298.476569,
+    "ast_hash": "80bd2d48bc99b50bf4be73754f5772db",
+    "semantic_hash": ""
+  },
+  "js/firebase-config.js": {
+    "mtime": 1797851229.137875,
+    "seen": 1797855298.4765704,
+    "ast_hash": "98fb38e36d1042857d010d633da36fca",
+    "semantic_hash": ""
+  },
+  "js/main.js": {
+    "mtime": 1797854208.5048761,
+    "seen": 1797855298.4765713,
+    "ast_hash": "e818d9276e7bcf31d5e099585d216751",
+    "semantic_hash": ""
+  },
+  "js/motion.js": {
+    "mtime": 1797854168.918345,
+    "seen": 1797855298.4765728,
+    "ast_hash": "8738d2448296fa30b5b90b13b8db1bbe",
+    "semantic_hash": ""
+  },
+  "js/store.js": {
+    "mtime": 1797853799.5611656,
+    "seen": 1797855298.4765737,
+    "ast_hash": "fcebe046c52efe2190736f5657399601",
+    "semantic_hash": ""
+  },
+  "js/ui.js": {
+    "mtime": 1797854777.444047,
+    "seen": 1797855298.4765747,
+    "ast_hash": "a7e430a09647a485acb257953deae960",
+    "semantic_hash": ""
+  },
+  "js/vendor/peerjs.min.js": {
+    "mtime": 1797853767.800898,
+    "seen": 1797855298.4765759,
+    "ast_hash": "c2c48b561e5d9099fd76b204ba543fe9",
+    "semantic_hash": ""
+  },
+  "package.json": {
+    "mtime": 1797851696.4408584,
+    "seen": 1797855298.476577,
+    "ast_hash": "6e9227e95314fa7b163adf0c456dc5ef",
+    "semantic_hash": ""
+  },
+  "src/app.css": {
+    "mtime": 1797855219.823861,
+    "seen": 1797855298.476578,
+    "ast_hash": "d6261c67828f13972b60243ccee103dd",
+    "semantic_hash": ""
+  },
+  "sw.js": {
+    "mtime": 1797854208.5051305,
+    "seen": 1797855298.4765787,
+    "ast_hash": "4994a3c3a7fbbf72a92186141dbcb5b2",
+    "semantic_hash": ""
+  },
+  "test/engine.test.js": {
+    "mtime": 1797854300.8455074,
+    "seen": 1797855298.4765797,
+    "ast_hash": "c9763eb7f56415dff77092f695f2b5ec",
+    "semantic_hash": ""
+  },
+  "test/store.test.js": {
+    "mtime": 1797851237.6797843,
+    "seen": 1797855298.4765804,
+    "ast_hash": "a59f7a86a55356051658ece40dbb943c",
+    "semantic_hash": ""
+  },
+  "FIREBASE.md": {
+    "mtime": 1797851250.3199656,
+    "seen": 1797855298.4765813,
+    "ast_hash": "20ec4738c3aa95f5cc822e3ee682ec70",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1797855296.710385,
+    "seen": 1797855298.4765823,
+    "ast_hash": "70a5ea139e447867022573c3001ed2a9",
+    "semantic_hash": ""
+  },
+  "SPEC.md": {
+    "mtime": 1797854090.6787183,
+    "seen": 1797855298.4765832,
+    "ast_hash": "403713374a1a04260098699508214030",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1797854208.5054321,
+    "seen": 1797855298.4765842,
+    "ast_hash": "85179e1a489d6bb2c2adfac2b4444ac9",
+    "semantic_hash": ""
+  },
+  "icons/apple-touch-icon.png": {
+    "mtime": 1797851704.0837705,
+    "seen": 1797855298.476585,
+    "ast_hash": "b6eb46fb7f92c83d9cf86048c651bfe4",
+    "semantic_hash": ""
+  },
+  "icons/icon-192.png": {
+    "mtime": 1797851703.9517705,
+    "seen": 1797855298.4765859,
+    "ast_hash": "2578ebf9091cc4e938b287d00e6af31f",
+    "semantic_hash": ""
+  },
+  "icons/icon-512.png": {
+    "mtime": 1797851704.0197706,
+    "seen": 1797855298.4765868,
+    "ast_hash": "57afc57e349b17e4c8a51c4ba226c039",
+    "semantic_hash": ""
+  },
+  "icons/icon.svg": {
+    "mtime": 1797851685.0409844,
+    "seen": 1797855298.4765882,
+    "ast_hash": "4f81b41b251d4b5334c0a81100d41840",
+    "semantic_hash": ""
+  },
+  "package-lock.json": {
+    "mtime": 1797851696.4117703,
+    "seen": 1797855298.476589,
+    "ast_hash": "970e76ba70c50e0fc9e6e150731c627e",
+    "semantic_hash": ""
+  }
+}
