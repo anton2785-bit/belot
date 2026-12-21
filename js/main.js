@@ -4,9 +4,12 @@ import { botMove } from './bot.js';
 import { openRoom, myUid, newRoomCode, online } from './store.js';
 import { render, sheet, toast } from './ui.js';
 import * as motion from './motion.js';
+import { sound, soundOn, toggleSound } from './sound.js';
+
+const BOT_DELAY = 1200; // ms a bot waits after the cards settle, so a human can follow
 
 const uid = myUid();
-let room = null, code = null, state = null, unsub = null, botTimer, actTimer;
+let room = null, code = null, state = null, unsub = null, botTimer, actTimer, wasMine = false, lastEnd = '';
 const $ = id => document.getElementById(id);
 const seatOf = s => s?.seats.findIndex(p => p?.uid === uid) ?? -1;
 const savedName = () => { try { return localStorage.getItem('belot:name') || ''; } catch { return ''; } };
@@ -38,6 +41,11 @@ function draw(instant) {
   clearTimeout(actTimer);
   $('actions').classList.toggle('wait', wait > 0);
   actTimer = setTimeout(() => $('actions').classList.remove('wait'), wait);
+  // Sound cues once the cards settle: when it becomes my turn, and the round result.
+  const s = state, g = s?.result?.gained, mine = ['bid', 'play'].includes(s?.phase) && s.turn === me && me >= 0;
+  const end = g && ['roundEnd', 'gameOver'].includes(s.phase) ? `${s.round}:${s.scores}` : '';
+  if (mine && !wasMine || end && end !== lastEnd) setTimeout(() => sound(mine ? 'turn' : g[view % 2] > g[1 - view % 2] ? 'win' : 'lose'), wait);
+  wasMine = mine; lastEnd = end;
   if (state?.phase === 'lobby' && me < 0 && !$('nameIn').value) $('nameIn').value = savedName();
   bots();
 }
@@ -48,7 +56,7 @@ function bots() {
   const s = state;
   if (!s || s.host !== uid || !['bid', 'play'].includes(s.phase) || !s.seats[s.turn]?.bot) return;
   botTimer = setTimeout(() => room.update(c => c?.v === s.v ? apply(c, c.turn, botMove(c, c.turn)) : undefined),
-    Math.max(700, motion.idleAt - performance.now() + 300));
+    Math.max(0, motion.idleAt - performance.now()) + BOT_DELAY);
 }
 
 function act(action) {
@@ -105,6 +113,7 @@ const actions = {
   recontra: () => act({ type: 'recontra' }),
   next: () => act({ type: 'next' }),
   home,
+  sound: () => $('sound').setAttribute('aria-pressed', toggleSound()),
 };
 
 document.addEventListener('click', e => {
@@ -126,6 +135,7 @@ $('sitForm').addEventListener('submit', e => {
 });
 addEventListener('resize', () => state && draw(true));
 
+$('sound').setAttribute('aria-pressed', soundOn());
 motion.init(card => act({ type: 'play', card }));
 const deep = new URLSearchParams(location.search).get('room');
 if (deep) join(deep.toUpperCase()); else draw();

@@ -63,7 +63,7 @@ function game(s, me) {
   $('actions').classList.toggle('bid', mine && s.phase === 'bid');
   $('actions').innerHTML =
     mine && s.phase === 'bid' ? `<div>${BIDS.map(btn).join('')}</div><div>${[['bid:N', 'No trumps'], ['bid:A', 'All trumps'], legal.includes('recontra') ? ['recontra', 'Re-contra'] : ['contra', 'Contra'], ['pass', 'Pass']].map(btn).join('')}</div>`
-    : mine ? '<span class="gold">Your turn</span>'
+    : mine ? '<span class="gold"><span class="dot"></span>Your turn</span>'
     : s.phase === 'bid' ? `${high} · ${name(s.turn)} to bid`
     : s.phase === 'play' ? `Waiting for ${name(s.turn)}`
     : '';

@@ -88,7 +88,26 @@ body {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1.5px solid var(--color-gold);
   animation: breathe 2.4s ease-in-out infinite; pointer-events: none;
 }
+.plate.active .nm { color: var(--color-gold); }
+/* Turn pointer: a small gold arrow on the plate's inner edge, nudging toward the table centre */
+.plate.active::before {
+  content: ""; position: absolute; width: 0; height: 0; border: 6px solid transparent; pointer-events: none;
+  animation: nudge 1.2s ease-in-out infinite;
+}
+.plate[data-pos="0"].active::before { bottom: 100%; left: 50%; margin-left: -6px; margin-bottom: 2px; border-bottom: 8px solid var(--color-gold); border-top: 0; --nx: 0; --ny: -3px; }
+.plate[data-pos="2"].active::before { top: 100%; left: 50%; margin-left: -6px; margin-top: 2px; border-top: 8px solid var(--color-gold); border-bottom: 0; --nx: 0; --ny: 3px; }
+.plate[data-pos="1"].active::before { right: 100%; top: 50%; margin-top: -6px; margin-right: 2px; border-right: 8px solid var(--color-gold); border-left: 0; --nx: -3px; --ny: 0; }
+.plate[data-pos="3"].active::before { left: 100%; top: 50%; margin-top: -6px; margin-left: 2px; border-left: 8px solid var(--color-gold); border-right: 0; --nx: 3px; --ny: 0; }
 @keyframes breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes nudge { 0%, 100% { translate: 0 0; opacity: 0.7; } 50% { translate: var(--nx) var(--ny); opacity: 1; } }
+.dot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--color-gold); vertical-align: 1px; animation: breathe 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .plate.active::after, .plate.active::before, .dot { animation: none; opacity: 1; }
+}
+
+#sound { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+#sound svg { width: 20px; height: 20px; }
+#sound[aria-pressed="false"] .on, #sound:not([aria-pressed="false"]) .off { display: none; }
 
 #actions {
   position: absolute; left: 16px; right: 16px; top: calc(70% + 8px); height: 48px;
@@ -144,7 +163,7 @@ body {
 #sheet .btn { width: 100%; }
 
 #toast {
-  position: absolute; left: 50%; bottom: calc(30% + 68px); translate: -50% 0; z-index: 40; width: max-content; max-width: calc(100% - 32px);
+  position: absolute; left: 50%; bottom: calc(30% + 96px); translate: -50% 0; z-index: 40; width: max-content; max-width: calc(100% - 32px);
   padding: 10px 16px; font-size: 14px; line-height: 20px; text-align: center; white-space: pre-line; background: rgb(14 36 22 / 0.85);
   opacity: 0; transition: opacity .3s; pointer-events: none;
 }

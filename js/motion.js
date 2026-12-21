@@ -1,6 +1,7 @@
 // Every card is one absolutely positioned element. layout() says where each card should be;
 // update() animates each card from where it is to where it should be (Web Animations API).
 import { SUITS, RANKS, sortHand, legalCards } from './engine.js';
+import { sound } from './sound.js';
 
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
 const EASE_IN = 'cubic-bezier(0.4, 0, 0.7, 0.6)';
@@ -8,6 +9,8 @@ const ALL = SUITS.flatMap(s => RANKS.map(r => r + s));
 const GLYPH = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
 const SPOT = [[0, 0.42], [0.62, 0], [0, -0.42], [-0.62, 0]]; // trick spots by screen position (me, right, top, left), in card units
 const SMALL = 0.42;
+const BOT_PACE = 1.3, BOT_HOLD = 1200; // bot games: deal/shuffle slowed, finished trick shown longer, so a human can follow
+const later = (name, ms) => setTimeout(() => sound(name), ms);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const $ = q => document.querySelector(q);
 
@@ -156,7 +159,10 @@ export function update(s, me, instant) {
 
   const shuffle = s.round !== prev.round;
   const sweep = s.last && JSON.stringify(s.last) !== JSON.stringify(prev.last) ? s.last : null;
-  const base = shuffle ? 900 : 0;
+  const bots = s.seats.some(p => p?.bot), pace = bots ? BOT_PACE : 1, keep = 350 + (bots ? BOT_HOLD : 700);
+  const base = shuffle ? 900 * pace : 0;
+  if (shuffle) sound('shuffle');
+  if (sweep) later('play', 350), later('sweep', keep + 250);
   const order = [];
   for (let i = 1; i <= 4; i++) for (const id of s.hands[(s.dealer + i) % 4]) if (shuffle || [undefined, 'stock'].includes(zones[id])) order.push(id);
 
@@ -169,23 +175,25 @@ export function update(s, me, instant) {
     if (shuffle) {
       // Gather, quick fan (semicircle), snap back.
       const stack = { x: C.x, y: C.y - k * 0.3, r: 0, s: 1, z: k + 1, up: false }, a = (-75 + 150 * k / 31) * Math.PI / 180;
-      pts.push([380, stack], [600, { ...stack, x: C.x + Math.sin(a) * ch * 0.6, y: C.y + ch * 0.3 - Math.cos(a) * ch * 0.6, r: a * 180 / Math.PI }], [820, stack, EASE_IN], [base, stack]);
+      pts.push([380 * pace, stack], [600 * pace, { ...stack, x: C.x + Math.sin(a) * ch * 0.6, y: C.y + ch * 0.3 - Math.cos(a) * ch * 0.6, r: a * 180 / Math.PI }], [820 * pace, stack, EASE_IN], [base, stack]);
     }
     if (st >= 0) {
       // Trick won: show the 4th card land, pause, gather into one stack, glide to the winner's pile.
       const [x, y] = trickXY((sweep.trick[st].seat - me + 4) % 4, C), spot = { x, y, r: tilt(id), s: 1, z: 60 + st, up: true };
-      pts.push([350, spot], [1050, spot], [1300, { ...spot, x: C.x, y: C.y - st, r: 0, z: 300 + st }], [1750, to]);
-      flipAt = 1300;
+      pts.push([350, spot], [keep, spot], [keep + 250, { ...spot, x: C.x, y: C.y - st, r: 0, z: 300 + st }], [keep + 700, to]);
+      flipAt = keep + 250;
+      els[id].classList.add('up'); // a bot's 4th card comes from a face-down hand and goes to a face-down pile: show it in between
     } else if (di >= 0) {
       // Deal: arc through a raised midpoint, staggered 100ms per card in deal order.
-      const t0 = base + di * 100, a = shuffle ? pts.at(-1)[1] : from;
+      const t0 = base + di * 100 * pace, a = shuffle ? pts.at(-1)[1] : from;
+      later('deal', t0);
       pts.push([t0, { ...pts.at(-1)[1], z: 500 + di }, EASE_IN], [t0 + 220, { x: (a.x + to.x) / 2, y: Math.min(a.y, to.y) - ch * 0.8, r: to.r / 2, s: (a.s + to.s) / 2, z: 500 + di }], [t0 + 450, to]);
       flipAt = t0 + 450;
     } else {
       const t0 = base;
       hold(t0);
       pts.push([t0 + 450, to]);
-      if (z1[id] === 't') pts.push([t0 + 520, { ...to, s: to.s * 0.93 }], [t0 + 640, to]); // impact on the felt
+      if (z1[id] === 't') pts.push([t0 + 520, { ...to, s: to.s * 0.93 }], [t0 + 640, to]), later('play', t0 + 450); // impact on the felt
       flipAt = z1[id] === 't' ? t0 : to.up ? t0 + 450 : 0;
     }
     run(id, pts, flipAt, to.up);
