@@ -1,0 +1,11 @@
+{
+  "name": "belot",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i src/app.css -o css/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
