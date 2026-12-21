@@ -33,7 +33,15 @@ const declName = d => d.type === 'carre' ? `Carré of ${RANKN[d.cards[0][0]]}` :
 const conName = c => c === 'N' ? 'NT' : c === 'A' ? 'AT' : chip(c);
 const contract = s => s.contract ? conName(s.contract) + (s.mult > 1 ? ` <span class="num">×${s.mult}</span>` : '') : '–';
 const BIDS = [['bid:C', G.C, ' suit'], ['bid:D', G.D, ' suit red'], ['bid:H', G.H, ' suit red'], ['bid:S', G.S, ' suit']];
-let seen = {};
+let seen = {}, seenBid = {}, calloutTimer;
+
+function callout(who, what) {
+  const el = $('callout');
+  el.innerHTML = `<span class="who">${who}</span><span class="what">${what}</span>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(calloutTimer);
+  calloutTimer = setTimeout(() => el.classList.remove('show'), 1400);
+}
 
 function game(s, me) {
   const rel = seat => (seat - me + 4) % 4, live = ['bid', 'play'].includes(s.phase);
@@ -47,6 +55,15 @@ function game(s, me) {
     el.classList.toggle('active', live && s.turn === seat);
     el.innerHTML = `<div class="nm">${name(seat)}</div><div class="meta">${TEAM[seat % 2]}${s.dealer === seat ? '<span class="chip" title="Dealer">D</span>' : ''}${s.taker === seat && s.contract ? ('NA'.includes(s.contract) ? `<span class="chip">${conName(s.contract)}</span>` : chip(s.contract)) + (s.mult > 1 ? `×${s.mult}` : '') : ''}${s.phase !== 'bid' && pts(seat) ? `<span class="chip" title="Declarations">+${pts(seat)}</span>` : ''}</div>`;
   });
+  // Big callout for every bid, contra and pass, and the final contract when play starts.
+  const b = seenBid, who = (s.turn + 3) % 4, big = c => c === 'N' ? 'No trumps' : c === 'A' ? 'All trumps' : `<span class="${'HD'.includes(c) ? 'red' : ''}">${G[c]}</span>`;
+  if (b.round === s.round && b.phase === 'bid') {
+    if (s.phase === 'play') callout(`${name(s.taker)} play${s.taker === me ? '' : 's'}`, big(s.contract) + (s.mult > 1 ? ` ×${s.mult}` : ''));
+    else if (s.mult > b.mult) callout(name(who), s.mult === 2 ? 'Contra' : 'Re-contra');
+    else if (s.contract !== b.contract) callout(name(s.taker), big(s.contract));
+    else if (s.passes > b.passes) callout(name(who), 'Pass');
+  }
+  seenBid = { round: s.round, phase: s.phase, contract: s.contract, mult: s.mult, passes: s.passes };
   // Toast declarations when play starts and each Belot as it is played (once per round).
   const belots = s.decl?.map(ds => ds.filter(d => d.type === 'belot').length) ?? [];
   const again = s.phase === 'play' && seen.round === s.round && seen.play;
@@ -63,7 +80,7 @@ function game(s, me) {
   $('actions').classList.toggle('bid', mine && s.phase === 'bid');
   $('actions').innerHTML =
     mine && s.phase === 'bid' ? `<div>${BIDS.map(btn).join('')}</div><div>${[['bid:N', 'No trumps'], ['bid:A', 'All trumps'], legal.includes('recontra') ? ['recontra', 'Re-contra'] : ['contra', 'Contra'], ['pass', 'Pass']].map(btn).join('')}</div>`
-    : mine ? '<span class="gold"><span class="dot"></span>Your turn</span>'
+    : mine ? '<span class="gold">Your turn</span>'
     : s.phase === 'bid' ? `${high} · ${name(s.turn)} to bid`
     : s.phase === 'play' ? `Waiting for ${name(s.turn)}`
     : '';
