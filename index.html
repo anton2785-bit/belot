@@ -30,6 +30,7 @@ label{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 </head>
 <body>
 <div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async onload="updateMenu()"></script>
 <script>
 const SUITS=['♣','♦','♥','♠'], RANKS=['7','8','9','10','J','Q','K','A'];
 const TORD=['7','8','Q','K','10','A','9','J'], PORD=['7','8','9','J','Q','K','10','A'];
@@ -40,6 +41,8 @@ let NAMES=['Player 1','Player 2','Player 3','Player 4'];
 let G={scores:[0,0],dealer:3};
 // mode: 'menu' | 'local' (one device) | 'online' (one phone each, state in the shared db)
 let mode='menu', db=null, code='', myId='', myName='', mySeat=null, seats=[null,null,null,null], unsub=[], loadTimer=0;
+// p2p (any other host, e.g. GitHub Pages): the creator's phone holds the game and sends each guest only their own hand
+let peer=null, isHost=false, conns=[], hostConn=null, hostAct=false, dbTried=false;
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const red=c=>c.s==='♥'||c.s==='♦';
@@ -75,10 +78,19 @@ function newRound(msg=''){
   commit();
 }
 
-const myTurn=()=>mode!=='online'||G.turn===mySeat;
+const myTurn=()=>mode==='local'||hostAct||G.turn===mySeat;
+const remote=()=>mode==='p2p'&&!isHost; // p2p guests send moves to the host instead of changing state
 
+function bidOK(b,p){
+  const ours=G.bidder!==null&&G.bidder%2===p%2;
+  if(b==='pass') return true;
+  if(b==='x2') return !!G.c&&!ours&&G.mult===1;
+  if(b==='x4') return !!G.c&&ours&&G.mult===2;
+  return BIDS.indexOf(b)>(G.c?BIDS.indexOf(G.c):-1);
+}
 function bid(b){
-  if(!myTurn()) return;
+  if(remote()){ if(G.turn===mySeat) hostConn.send({a:'bid',v:b}); return; }
+  if(!myTurn()||G.phase!=='bid'||!bidOK(b,G.turn)) return;
   const p=G.turn;
   if(b==='pass') G.passes++;
   else {G.passes=0; if(b==='x2')G.mult=2; else if(b==='x4')G.mult=4; else {G.c=b;G.bidder=p;G.mult=1;}}
@@ -120,7 +132,8 @@ function declare(){
 }
 
 function play(i){
-  if(!myTurn()) return;
+  if(remote()){ if(G.turn===mySeat) hostConn.send({a:'play',v:i}); return; }
+  if(!myTurn()||G.phase!=='play'||!legal(G.hands[G.turn],G.trick,G.turn).includes(G.hands[G.turn][i])) return;
   const p=G.turn, c=G.hands[p].splice(i,1)[0];
   if(!G.trick.length) G.last=null;
   G.trick.push({p,c});
@@ -154,15 +167,20 @@ const tableRef=()=>db.doc('tables/'+code);
 const seatRef=i=>db.doc(`tables/${code}/seats/${i}`);
 async function commit(){
   render();
+  if(mode==='p2p'&&isHost) broadcast();
   if(mode!=='online') return;
   try{await tableRef().set({s:JSON.stringify(G)});}
   catch(e){G.msg='Could not save the move: '+(e.message||e); render();}
 }
-function goOnline(){
-  myName=document.getElementById('name').value.trim().slice(0,20)||'Player';
-  code=(document.getElementById('code').value.toLowerCase().replace(/[^a-z0-9-]/g,'')||'table').slice(0,24);
+function readMenu(){
+  const n=document.getElementById('name'), c=document.getElementById('code');
+  if(n) myName=n.value.trim().slice(0,20)||'Player';
+  if(c) code=(c.value.toLowerCase().replace(/[^a-z0-9-]/g,'')||'table').slice(0,24);
   try{localStorage.setItem('belot-name',myName);}catch{}
-  location.hash=code; mode='online'; G=null; render();
+  location.hash=code;
+}
+function goOnline(){
+  readMenu(); mode='online'; G=null; render();
   loadTimer=setTimeout(()=>{if(!G){G={scores:[0,0],dealer:3,err:true};render();}},10000);
   unsub.forEach(f=>typeof f==='function'&&f());
   unsub=[
@@ -180,9 +198,70 @@ async function sit(i){
   catch(e){alertMsg('Could not take the seat: '+(e.message||e));}
 }
 async function leave(){ try{await seatRef(mySeat).delete();}catch(e){alertMsg(e.message||e);} }
-async function resetTable(){ if(G?.deck&&!document.getElementById('sure')?.checked) return alertMsg('Tick the box first.'); try{await tableRef().delete();}catch(e){alertMsg(e.message||e);} }
+async function resetTable(){ if(G?.phase&&!document.getElementById('sure')?.checked) return alertMsg('Tick the box first.'); try{await tableRef().delete();}catch(e){alertMsg(e.message||e);} }
 function startGame(){ G={scores:[0,0],dealer:3}; newRound(); }
 function alertMsg(m){const el=document.getElementById('note'); if(el) el.textContent=m;}
+
+function updateMenu(){
+  const el=document.getElementById('netbtns'); if(!el) return;
+  el.innerHTML=db?'<button class="act" onclick="goOnline()">Join table</button>'
+    :window.Peer?'<button class="act" onclick="p2pHost()">Create table</button><button class="act" onclick="p2pJoin()">Join table</button><p class="muted">One person creates the table and keeps the page open; the others join with the same table name.</p>'
+    :dbTried?'<p class="muted">Online play is unavailable here.</p>':'<button class="act" disabled>Connecting…</button>';
+}
+const setNames=()=>{NAMES=seats.map((s,i)=>s?.name?String(s.name).slice(0,20):`Player ${i+1}`);};
+const netErr=e=>({'peer-unavailable':'No table with that name yet. The host must create it first.','unavailable-id':'That table name is in use. Wait half a minute, or pick another name.','network':'Network problem. Check the connection and try again.'}[e?.type]||String(e?.message||e));
+function view(seat){ // what one guest may see: no deck, no other hands
+  if(!G.phase) return {scores:G.scores,dealer:G.dealer};
+  return {...G,deck:null,hands:G.hands.map((h,p)=>p===seat?h:h.map(()=>0))};
+}
+function broadcast(){
+  conns.forEach(c=>{try{c.send({G:view(c.seat),seats,you:c.seat});}catch{}}); // a just-joined guest may not report open yet
+  try{localStorage.setItem('belot-host-'+code,JSON.stringify({G,seats,t:Date.now()}));}catch{}
+}
+function p2pHost(){
+  readMenu(); mode='p2p'; isHost=true; mySeat=0; conns=[];
+  let saved=null; try{saved=JSON.parse(localStorage.getItem('belot-host-'+code));}catch{}
+  if(saved&&Date.now()-saved.t<6*3600e3){G=saved.G; seats=saved.seats;} // host reloaded: resume, guests rejoin their seats
+  else {G={scores:[0,0],dealer:3}; seats=[null,null,null,null];}
+  seats[0]={seat:0,id:myId,name:myName}; setNames(); render();
+  peer?.destroy(); peer=new Peer('belot-tbl-'+code);
+  peer.on('error',e=>{G.err=netErr(e); render();});
+  peer.on('connection',c=>{
+    c.on('data',d=>onGuest(c,d));
+    c.on('close',()=>{conns=conns.filter(x=>x!==c);});
+  });
+}
+function onGuest(c,d){
+  if(!d||typeof d!=='object') return;
+  if(d.hello){
+    const id=String(d.id).slice(0,40);
+    let i=seats.findIndex(s=>s?.id===id);
+    if(i<0&&!G.phase) i=seats.findIndex(s=>!s);
+    if(i<1){c.send({full:true}); return;}
+    seats[i]={seat:i,id,name:String(d.name||'Player').slice(0,20)}; c.seat=i;
+    conns=conns.filter(x=>x.seat!==i); conns.push(c); setNames(); commit(); return;
+  }
+  if(c.seat!==G.turn||!G.phase) return;
+  hostAct=true;
+  try{ if(d.a==='bid') bid(String(d.v)); else if(d.a==='play') play(d.v|0); } finally{hostAct=false;}
+}
+function p2pJoin(){
+  readMenu(); mode='p2p'; isHost=false; G=null; render();
+  clearTimeout(loadTimer); loadTimer=setTimeout(()=>{if(!G){G={scores:[0,0],dealer:3,err:'Could not reach the table.'}; render();}},15000);
+  const fail=m=>{clearTimeout(loadTimer); G={...(G||{scores:[0,0],dealer:3}),phase:null,err:m}; render();};
+  const go=()=>{
+    hostConn=peer.connect('belot-tbl-'+code,{reliable:true});
+    hostConn.on('open',()=>hostConn.send({hello:1,id:myId,name:myName}));
+    hostConn.on('data',d=>{
+      clearTimeout(loadTimer);
+      if(d?.full) return fail('This table is full.');
+      if(d?.G){G=d.G; seats=d.seats; mySeat=d.you; setNames(); render();}
+    });
+    hostConn.on('close',()=>fail('Lost the connection to the host.'));
+  };
+  if(peer&&!peer.destroyed&&peer.open) return go();
+  peer?.destroy(); peer=new Peer(); peer.on('open',go); peer.on('error',e=>fail(netErr(e)));
+}
 
 const cardHtml=(c,attrs='')=>`<button class="card${red(c)?' red':''}" ${attrs} aria-label="${esc(c.r+c.s)}">${esc(c.r)}${esc(c.s)}</button>`;
 
@@ -196,22 +275,24 @@ function render(){
       <h2>Play online, one phone each</h2>
       <label>Your name<input id="name" maxlength="20" value="${esc(saved)}" autocomplete="nickname"></label>
       <label>Table name (everyone types the same one)<input id="code" maxlength="24" value="${esc(h)}"></label>
-      <button class="act" id="go" ${db?'':'disabled'} onclick="goOnline()">${db?'Join table':'Connecting…'}</button>
+      <div id="netbtns"></div>
       <p class="muted" id="note"></p>
       <h2>Or play on one device</h2>
       <button class="act" onclick="mode='local';G={scores:[0,0],dealer:3};newRound()">Pass and play</button></div>`;
-    return;
+    updateMenu(); return;
   }
-  const online=mode==='online';
+  const online=mode!=='local';
   if(online&&!G){app.innerHTML='<div class="panel"><p>Connecting to the table…</p></div>';return;}
-  if(online&&!G.deck){
+  if(online&&!G.phase){
     const all=seats.every(Boolean);
     app.innerHTML=`<div class="panel"><h2>Table: ${esc(code)}</h2>
       <p class="muted">Friends join by opening this page and typing the table name <b>${esc(code)}</b>. Players 1 and 3 are partners, as are 2 and 4.</p>
       ${G.err?`<p>Can't reach the table${G.err===true?'':': '+esc(G.err)}.</p>`:''}
-      ${seats.map((s,i)=>`<div>Seat ${i+1}: ${s?`<b>${esc(s.name)}</b>${s.id===myId?' (you) <button class="act" onclick="leave()">Leave seat</button>':''}`
-        :`<button class="act" onclick="sit(${i})">Sit here</button>`}</div>`).join('')}
-      ${all&&mySeat!==null?'<button class="act" onclick="startGame()">Start game</button>':`<p class="muted">${all?'Table is full — you are watching.':'Waiting for 4 players…'}</p>`}
+      ${mode==='p2p'&&!isHost&&!hostConn?.open?'<button class="act" onclick="p2pJoin()">Rejoin</button>':''}
+      ${seats.map((s,i)=>`<div>Seat ${i+1}: ${s?`<b>${esc(s.name)}</b>${s.id===myId?' (you)'+(mode==='online'?' <button class="act" onclick="leave()">Leave seat</button>':''):''}`
+        :mode==='online'?`<button class="act" onclick="sit(${i})">Sit here</button>`:'<span class="muted">empty</span>'}</div>`).join('')}
+      ${all&&mySeat!==null&&(mode==='online'||isHost)?'<button class="act" onclick="startGame()">Start game</button>':`<p class="muted">${all?(mode==='p2p'?'Waiting for the host to start.':'Table is full — you are watching.'):'Waiting for 4 players…'}</p>`}
+      ${mode==='p2p'&&isHost?'<p class="muted">Keep this page open: the game runs on your phone.</p>':''}
       <p class="muted" id="note"></p></div>`;
     return;
   }
@@ -224,7 +305,7 @@ function render(){
     app.innerHTML=head+`<div class="panel"><p>${esc(G.msg)}</p>
       ${over?`<h2>${TEAM[G.scores[0]>G.scores[1]?0:1]} wins the game!</h2>`:''}
       ${canDeal?`<button class="act" onclick="${over?'G.scores=[0,0];':''}newRound()">${over?'New game':'Next round'}</button>`:`<p class="muted">Waiting for ${esc(NAMES[0])} to deal the next round.</p>`}
-      ${online&&mySeat!==null?'<p class="muted"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="sure" style="width:auto"> I want to end this game</label><button class="act" onclick="resetTable()">Back to seats</button></p><p id="note" class="muted"></p>':''}</div>`;
+      ${mode==='online'&&mySeat!==null?'<p class="muted"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="sure" style="width:auto"> I want to end this game</label><button class="act" onclick="resetTable()">Back to seats</button></p><p id="note" class="muted"></p>':''}</div>`;
     return;
   }
   if(!online&&G.hidden){
@@ -274,8 +355,7 @@ render();
     myId=user?String(await user.id()):'';
     if(!myId){try{myId=localStorage.getItem('belot-id')||Math.random().toString(36).slice(2);localStorage.setItem('belot-id',myId);}catch{myId=Math.random().toString(36).slice(2);}}
   }catch(e){db=null;}
-  const go=document.getElementById('go');
-  if(go){go.disabled=!db; go.textContent=db?'Join table':'Online play unavailable here';}
+  dbTried=true; updateMenu();
 })();
 </script>
 </body>
