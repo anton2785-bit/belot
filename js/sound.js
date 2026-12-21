@@ -1,4 +1,5 @@
 // Synthesized card sounds (Web Audio, no files). Never throws; no-op without Web Audio.
+// Cards = short filtered noise transients (paper/cardstock), randomized per hit so repeats aren't robotic.
 const KEY = 'belot:sound';
 let on = true;
 try { on = localStorage.getItem(KEY) !== '0'; } catch {}
@@ -12,7 +13,7 @@ function audio() {
   if (!AC) return null;
   ctx = new AC();
   out = ctx.createGain();
-  out.gain.value = 0.35;
+  out.gain.value = 0.8;
   out.connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
@@ -24,38 +25,89 @@ function audio() {
 const unlock = () => { try { audio()?.resume(); } catch {} };
 if (globalThis.addEventListener) for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, unlock, { passive: true });
 
-const env = (t, dur, peak) => {
+const vary = (x, p) => x * (1 + (Math.random() * 2 - 1) * p);
+
+// Gain envelope: linear attack, exponential decay to silence.
+function env(t, att, dur, peak) {
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + Math.min(0.008, dur / 4));
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + att);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   g.connect(out);
   return g;
-};
-
-function flick(t, dur, freq, peak, q = 1) {
-  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
-  s.buffer = noise;
-  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-  s.connect(f).connect(env(t, dur, peak));
-  s.start(t, Math.random() * 0.5, dur + 0.02);
 }
 
-function tone(t, freq, dur, peak, type = 'sine') {
+function filt(type, freq, q = 0.7) {
+  const f = ctx.createBiquadFilter();
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  return f;
+}
+
+function play(src, t, dur) {
+  src.start(t, Math.random() * 0.5, dur + 0.02);
+}
+
+// Crisp cardstock snap: noise -> highpass -> bandpass resonance, fast decay.
+function snap(t, dur, peak, bp = 4000, q = 1) {
+  dur = vary(dur, 0.2);
+  const s = ctx.createBufferSource();
+  s.buffer = noise;
+  s.connect(filt('highpass', vary(2000, 0.15))).connect(filt('bandpass', vary(bp, 0.15), q)).connect(env(t, 0.001, dur, vary(peak, 0.2)));
+  play(s, t, dur);
+}
+
+// Card sliding over cards/felt: lowpassed noise whose cutoff sweeps down.
+function swish(t, dur, peak, from, to) {
+  dur = vary(dur, 0.2);
+  const s = ctx.createBufferSource(), lp = filt('lowpass', vary(from, 0.15));
+  s.buffer = noise;
+  lp.frequency.exponentialRampToValueAtTime(to, t + dur);
+  s.connect(filt('highpass', 500)).connect(lp).connect(env(t, dur * 0.4, dur, vary(peak, 0.2)));
+  play(s, t, dur);
+}
+
+// Soft low body of a card landing on the table.
+function thump(t, peak = 0.25) {
   const o = ctx.createOscillator();
-  o.type = type; o.frequency.value = freq;
-  o.connect(env(t, dur, peak));
-  o.start(t); o.stop(t + dur + 0.02);
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(90, t + 0.015);
+  o.connect(env(t, 0.002, 0.03, peak));
+  o.start(t); o.stop(t + 0.05);
+}
+
+// Soft bell / wood-block ping: sine plus a quiet inharmonic partial.
+function ping(t, freq, dur, peak) {
+  for (const [m, p] of [[1, peak], [2.76, peak * 0.25]]) {
+    const o = ctx.createOscillator();
+    o.frequency.value = freq * m;
+    o.connect(env(t, 0.004, dur / m, p));
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+}
+
+function riffle(t) {
+  // 30 tiny clicks, gaps shrinking 30ms -> 10ms as the halves interleave faster.
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    snap(t, 0.008, 0.35 + 0.25 * i / n, 4500, 1.2);
+    t += vary(0.030 - 0.020 * i / n, 0.15);
+  }
+  // Bridge "brrrt": cards cascading back together.
+  swish(t, 0.14, 0.35, 6000, 1500);
+  for (let i = 0; i < 10; i++) snap(t + i * 0.012, 0.006, 0.25, 5000, 1.2);
+  // Square the deck: two soft taps.
+  t += 0.2;
+  for (const dt of [0, 0.09]) { snap(t + dt, 0.02, 0.4, 1800, 0.8); thump(t + dt, 0.2); }
 }
 
 const SOUNDS = {
-  deal: t => flick(t, 0.05, 3200, 0.5, 1.2),
-  play: t => { flick(t, 0.08, 1800, 0.8, 0.8); flick(t, 0.04, 400, 0.4, 1); },
-  sweep: t => flick(t, 0.35, 1200, 0.35, 0.5),
-  shuffle: t => { for (let i = 0; i < 12; i++) flick(t + i * 0.05 + Math.random() * 0.01, 0.035, 2500 + Math.random() * 1500, 0.35, 1.2); },
-  turn: t => { tone(t, 880, 0.18, 0.12); tone(t + 0.1, 1175, 0.25, 0.1); },
-  win: t => [523, 659, 784].forEach((f, i) => tone(t + i * 0.12, f, 0.35, 0.14, 'triangle')),
-  lose: t => [392, 311].forEach((f, i) => tone(t + i * 0.18, f, 0.4, 0.14, 'triangle')),
+  deal: t => { swish(t, 0.08, 0.12, 4000, 1500); snap(t + 0.06, 0.015, 0.45, 4500); },
+  play: t => { swish(t, 0.1, 0.18, 4500, 1500); snap(t + 0.09, 0.025, 0.7, 3200, 0.8); thump(t + 0.09); },
+  sweep: t => { swish(t, 0.32, 0.3, 5000, 600); for (let i = 0; i < 3; i++) snap(t + 0.04 + Math.random() * 0.2, 0.01, 0.12, 4000); },
+  shuffle: riffle,
+  turn: t => ping(t, 1320, 0.08, 0.07),
+  win: t => [784, 988, 1175].forEach((f, i) => ping(t + i * 0.09, f, 0.22, 0.07)),
+  lose: t => [587, 440].forEach((f, i) => ping(t + i * 0.13, f, 0.25, 0.07)),
 };
 
 export function sound(name) {
