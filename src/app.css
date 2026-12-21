@@ -131,6 +131,7 @@ body {
 .card.dim .face { filter: brightness(0.55) saturate(0.6); }
 .front, .back { position: absolute; inset: 0; border-radius: inherit; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .3s ease, box-shadow .2s; }
 .front { background: var(--color-cream); color: var(--color-ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.18); transform: perspective(600px) rotateY(180deg); }
+.front.red { color: #c0262d; }
 .back { background: var(--color-navy); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3); }
 .card.up .front { transform: perspective(600px) rotateY(0); }
 .card.up .back { transform: perspective(600px) rotateY(-180deg); }
