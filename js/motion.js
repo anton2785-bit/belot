@@ -164,7 +164,9 @@ export function update(s, me, instant) {
   if (shuffle) sound('shuffle');
   if (sweep) later('play', 350), later('sweep', keep + 250);
   const order = [];
-  for (let i = 1; i <= 4; i++) for (const id of s.hands[(s.dealer + i) % 4]) if (shuffle || [undefined, 'stock'].includes(zones[id])) order.push(id);
+  // Bulgarian deal: a packet of 3 to each player, then 2 to each (hands keep deal order); the final 3 are one packet.
+  for (const [a, b] of shuffle ? [[0, 3], [3, 5]] : [[0, 8]])
+    for (let i = 1; i <= 4; i++) for (const id of s.hands[(s.dealer + i) % 4].slice(a, b)) if (shuffle || [undefined, 'stock'].includes(zones[id])) order.push(id);
 
   ALL.forEach((id, k) => {
     const to = next[id], from = poses[id], di = order.indexOf(id), st = sweep?.trick.findIndex(t => t.card === id) ?? -1;
