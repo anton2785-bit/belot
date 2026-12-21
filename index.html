@@ -30,7 +30,6 @@ label{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 </head>
 <body>
 <div id="app"></div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async onload="updateMenu()"></script>
 <script>
 const SUITS=['♣','♦','♥','♠'], RANKS=['7','8','9','10','J','Q','K','A'];
 const TORD=['7','8','Q','K','10','A','9','J'], PORD=['7','8','9','J','Q','K','10','A'];
@@ -42,7 +41,7 @@ let G={scores:[0,0],dealer:3};
 // mode: 'menu' | 'local' (one device) | 'online' (one phone each, state in the shared db)
 let mode='menu', db=null, code='', myId='', myName='', mySeat=null, seats=[null,null,null,null], unsub=[], loadTimer=0;
 // p2p (any other host, e.g. GitHub Pages): the creator's phone holds the game and sends each guest only their own hand
-let peer=null, isHost=false, conns=[], hostConn=null, hostAct=false, dbTried=false;
+let peer=null, isHost=false, conns=[], hostConn=null, hostAct=false, dbTried=false, peerFail='';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const red=c=>c.s==='♥'||c.s==='♦';
@@ -95,7 +94,7 @@ function bid(b){
   if(b==='pass') G.passes++;
   else {G.passes=0; if(b==='x2')G.mult=2; else if(b==='x4')G.mult=4; else {G.c=b;G.bidder=p;G.mult=1;}}
   G.bidlog.push(`${NAMES[p]}: ${BIDNAME[b]||b}`);
-  G.msg=G.bidlog.at(-1);
+  G.msg=G.bidlog[G.bidlog.length-1];
   if(!G.c&&G.passes===4) return newRound('Everyone passed — redeal.');
   if(G.c&&G.passes===3) return startPlay();
   next();
@@ -206,7 +205,8 @@ function updateMenu(){
   const el=document.getElementById('netbtns'); if(!el) return;
   el.innerHTML=db?'<button class="act" onclick="goOnline()">Join table</button>'
     :window.Peer?'<button class="act" onclick="p2pHost()">Create table</button><button class="act" onclick="p2pJoin()">Join table</button><p class="muted">One person creates the table and keeps the page open; the others join with the same table name.</p>'
-    :dbTried?'<p class="muted">Online play is unavailable here.</p>':'<button class="act" disabled>Connecting…</button>';
+    :peerFail?`<p>${peerFail==='old'?'This browser is too old for online play. Update iOS or the browser, then reload.':'Could not download the online-play part of the page. Check the connection, turn off content blockers for this site, and reload.'}</p>`
+    :dbTried&&window.claude?'<p class="muted">Online play is unavailable here.</p>':'<button class="act" disabled>Connecting…</button>';
 }
 const setNames=()=>{NAMES=seats.map((s,i)=>s?.name?String(s.name).slice(0,20):`Player ${i+1}`);};
 const netErr=e=>({'peer-unavailable':'No table with that name yet. The host must create it first.','unavailable-id':'That table name is in use. Wait half a minute, or pick another name.','network':'Network problem. Check the connection and try again.'}[e?.type]||String(e?.message||e));
@@ -250,7 +250,7 @@ function p2pJoin(){
   clearTimeout(loadTimer); loadTimer=setTimeout(()=>{if(!G){G={scores:[0,0],dealer:3,err:'Could not reach the table.'}; render();}},15000);
   const fail=m=>{clearTimeout(loadTimer); G={...(G||{scores:[0,0],dealer:3}),phase:null,err:m}; render();};
   const go=()=>{
-    hostConn=peer.connect('belot-tbl-'+code,{reliable:true});
+    hostConn=peer.connect('belot-tbl-'+code,{reliable:true,serialization:'json'});
     hostConn.on('open',()=>hostConn.send({hello:1,id:myId,name:myName}));
     hostConn.on('data',d=>{
       clearTimeout(loadTimer);
@@ -348,6 +348,15 @@ function render(){
   console.assert(legal([{s:'♥',r:'7'},{s:'♣',r:'A'}],[{p:0,c:{s:'♠',r:'A'}}],1).length===1,'must trump');
   G=save;})();
 render();
+// PeerJS for p2p tables: try the copy next to this page first, then two CDNs; report failure instead of hiding the buttons
+function loadPeer(srcs){
+  if(!srcs.length){peerFail='load'; return updateMenu();}
+  const el=document.createElement('script'); el.src=srcs[0];
+  el.onload=()=>{if(!window.Peer) peerFail='old'; updateMenu();};
+  el.onerror=()=>{el.remove(); loadPeer(srcs.slice(1));};
+  document.head.append(el);
+}
+if(!window.claude) loadPeer(['peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js']);
 (async()=>{
   try{
     db=await window.claude?.use?.('db');
