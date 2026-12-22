@@ -1,5 +1,5 @@
 // Network-first so a new deploy shows on the next load; the cache is only the offline fallback.
-const CACHE = 'belot-v9';
+const CACHE = 'belot-v10';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/ui.js', 'js/motion.js', 'js/engine.js', 'js/bot.js',
   'js/store.js', 'js/sound.js', 'js/firebase-config.js', 'js/vendor/peerjs.min.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

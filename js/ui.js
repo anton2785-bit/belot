@@ -6,6 +6,7 @@ const TEAM = ['N–S', 'E–W'], SEAT = ['North', 'East', 'South', 'West'];
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const chip = s => `<span class="chip s${'HD'.includes(s) ? ' red' : ''}">${G[s]}</span>`;
+const initials = n => { const w = String(n || '?').trim().split(/\s+/); return (w[0][0] + (w.length > 1 ? w.at(-1)[0] : '')).toUpperCase(); }; // "Bot 3" → B3
 let sheetTimer;
 
 export function render(s, me, { code, uid, online }) {
@@ -53,7 +54,7 @@ function game(s, me) {
   s.seats.forEach((p, seat) => {
     const el = document.querySelector(`.plate[data-pos="${rel(seat)}"]`);
     el.classList.toggle('active', live && s.turn === seat);
-    el.innerHTML = `<div class="nm">${name(seat)}</div><div class="meta">${TEAM[seat % 2]}${s.dealer === seat ? '<span class="chip" title="Dealer">D</span>' : ''}${s.taker === seat && s.contract ? ('NA'.includes(s.contract) ? `<span class="chip">${conName(s.contract)}</span>` : chip(s.contract)) + (s.mult > 1 ? `×${s.mult}` : '') : ''}${s.phase !== 'bid' && pts(seat) ? `<span class="chip" title="Declarations">+${pts(seat)}</span>` : ''}</div>`;
+    el.innerHTML = `<span class="av t${seat % 2}">${esc(initials(s.seats[seat]?.name))}</span><div class="nm">${name(seat)}</div><div class="meta">${TEAM[seat % 2]}${s.dealer === seat ? '<span class="chip" title="Dealer">D</span>' : ''}${s.taker === seat && s.contract ? ('NA'.includes(s.contract) ? `<span class="chip">${conName(s.contract)}</span>` : chip(s.contract)) + (s.mult > 1 ? `×${s.mult}` : '') : ''}${s.phase !== 'bid' && pts(seat) ? `<span class="chip" title="Declarations">+${pts(seat)}</span>` : ''}</div>`;
   });
   // Big callout for every bid, contra and pass, and the final contract when play starts.
   const b = seenBid, who = (s.turn + 3) % 4, big = c => c === 'N' ? 'No trumps' : c === 'A' ? 'All trumps' : `<span class="${'HD'.includes(c) ? 'red' : ''}">${G[c]}</span>`;

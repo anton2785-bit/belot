@@ -25,10 +25,10 @@
 
   <section id="home" class="screen">
     <button id="sound" class="btn quiet" data-act="sound" aria-label="Sound on/off" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button>
-    <div class="absolute inset-x-0 top-[18%] px-8 text-center">
-      <div class="flex justify-center gap-3 text-xl text-cream/40" aria-hidden="true"><span>♠&#xFE0E;</span><span>♥&#xFE0E;</span><span>♦&#xFE0E;</span><span>♣&#xFE0E;</span></div>
-      <h1 class="mt-4 font-serif text-6xl font-semibold tracking-tight">Belot</h1>
+    <div class="absolute inset-x-0 top-[14%] px-8 text-center">
+      <h1 class="font-serif text-6xl font-semibold tracking-tight">Belot</h1>
       <p class="mt-3 text-[15px] text-cream/60">Bulgarian Belot for four players</p>
+      <div class="fan" aria-hidden="true"><div data-card="TS" style="--i:-2"></div><div data-card="KH" style="--i:-1"></div><div data-card="AC" style="--i:0"></div><div data-card="QH" style="--i:1"></div><div data-card="JD" style="--i:2"></div></div>
     </div>
     <p id="homeHint" class="hint absolute inset-x-6 bottom-[calc(30%+12px)]">Rooms work between tabs on this device only.</p>
     <div class="thumb">
@@ -44,7 +44,7 @@
   <section id="lobby" class="screen" hidden>
     <div class="absolute inset-x-0 top-[calc(7%+env(safe-area-inset-top))] px-6 text-center">
       <p class="text-[13px] font-medium text-cream/60">Room</p>
-      <h1 id="roomCode" class="mt-1 font-serif text-5xl font-semibold tracking-[0.12em]"></h1>
+      <h1 id="roomCode" class="mt-1 font-serif text-5xl font-semibold tracking-[0.12em] [font-variant-numeric:lining-nums]"></h1>
       <ul id="seats" class="glass mt-6 divide-y divide-white/10 text-left text-[15px]"></ul>
       <p id="lobbyHint" class="hint mt-4"></p>
     </div>

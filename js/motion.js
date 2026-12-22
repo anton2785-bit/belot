@@ -21,13 +21,13 @@ export let idleAt = 0;
 export function init(onPlay) {
   const layer = $('#cards');
   for (const id of ALL) {
-    const g = GLYPH[id[1]], r = id[0] === 'T' ? '10' : id[0], red = 'HD'.includes(id[1]) ? ' red' : '';
     const el = els[id] = document.createElement('div');
     el.className = 'card';
     el.dataset.id = id;
-    el.innerHTML = `<div class="face"><div class="front${red}"><span class="ix">${r}<i>${g}</i></span><span class="pip">${g}</span><span class="ix br">${r}<i>${g}</i></span></div><div class="back"></div></div>`;
+    el.innerHTML = `<div class="face">${front(id)}<div class="back"></div></div>`;
     layer.append(el);
   }
+  for (const el of document.querySelectorAll('[data-card]')) el.innerHTML = front(el.dataset.card); // home hero fan
   const drop = () => { lifted?.firstChild.classList.remove('lift'); lifted = null; };
   layer.addEventListener('pointerdown', e => {
     const c = e.target.closest('.card.mine');
@@ -42,6 +42,20 @@ export function init(onPlay) {
     drop();
   });
   addEventListener('pointercancel', drop);
+}
+
+// Classic pip spots for 7-10 as [x, y] fractions of the card; spots below the middle print upside down.
+const PIPS = { 7: [[.35, .2], [.65, .2], [.5, .35], [.35, .5], [.65, .5], [.35, .8], [.65, .8]] };
+PIPS[8] = [...PIPS[7], [.5, .65]];
+PIPS[9] = [.2, .4, .6, .8].flatMap(y => [[.35, y], [.65, y]]).concat([[.5, .5]]);
+PIPS[10] = [...PIPS[9].slice(0, 8), [.5, .3], [.5, .7]];
+function front(id) {
+  const g = GLYPH[id[1]], r = id[0] === 'T' ? '10' : id[0], red = 'HD'.includes(id[1]) ? ' red' : '';
+  const ix = c => `<span class="ix${c}">${r}<i>${g}</i></span>`;
+  const mid = r === 'A' ? `<span class="ace">${g}</span>`
+    : 'JQK'.includes(r) ? `<span class="court"><b>${r}</b><i>${g}</i></span>`
+    : PIPS[r].map(([x, y]) => `<i class="pp${y > .5 ? ' dn' : ''}" style="left:${x * 100}%;top:${y * 100}%">${g}</i>`).join('');
+  return `<div class="front${red}">${ix('')}${mid}${ix(' br')}</div>`;
 }
 
 export function reset() { prev = null; }
@@ -176,6 +190,9 @@ export function update(s, me, instant) {
     const hold = t => pts.push([t, pts.at(-1)[1]]);
     let flipAt = 0;
     if (shuffle) {
+      // Face down before gathering, or a face-up card would show its face all the way into another player's hand.
+      clearTimeout(timers[id]);
+      els[id].classList.remove('up');
       // Gather, quick fan (semicircle), snap back.
       const stack = { x: C.x, y: C.y - k * 0.3, r: 0, s: 1, z: k + 1, up: false }, a = (-75 + 150 * k / 31) * Math.PI / 180;
       pts.push([380 * pace, stack], [600 * pace, { ...stack, x: C.x + Math.sin(a) * ch * 0.6, y: C.y + ch * 0.3 - Math.cos(a) * ch * 0.6, r: a * 180 / Math.PI }], [820 * pace, stack, EASE_IN], [base, stack]);
